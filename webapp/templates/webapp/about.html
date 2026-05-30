@@ -1,0 +1,20 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>Про систему</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+
+<div class="container">
+    <div class="title">Про систему</div>
+    <div class="subtitle">Інформаційна система підтримки секвенування ДНК-матриць.</div>
+
+    <a href="{% url 'home' %}" class="card-button">Назад</a>
+</div>
+
+</body>
+</html>

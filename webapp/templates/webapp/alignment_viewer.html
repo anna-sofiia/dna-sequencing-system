@@ -1,0 +1,147 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>Перегляд вирівнювання</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link rel="stylesheet" href="{% static 'css/pages/alignment_viewer.css' %}">
+</head>
+
+<body>
+<div class="page-shell">
+
+    <div class="topbar">
+        <div class="brand">DNA Sequencing Support System</div>
+        <a href="{% url 'compare' %}" class="home-link">← До порівняння</a>
+    </div>
+
+    <section class="hero">
+        <div class="module-badge">Alignment Viewer Module</div>
+        <h1 class="title">Перегляд вирівнювання</h1>
+        <p class="subtitle">Посимвольне порівняння двох послідовностей із підсвічуванням SNP, gap та невизначених нуклеотидів.</p>
+    </section>
+
+    {% if error %}
+    <div class="error-box">
+        {{ error }}<br><br>
+        <a href="{% url 'compare' %}" class="card-button">Перейти до порівняння</a>
+    </div>
+    {% else %}
+
+    <section class="stats-row">
+        <div class="mini-stat">
+            <div class="mini-stat-label">Довжина</div>
+            <div class="mini-stat-value blue">{{ reference_length|floatformat:0 }} bp</div>
+        </div>
+
+        <div class="mini-stat">
+            <div class="mini-stat-label">Схожість</div>
+            <div class="mini-stat-value teal">{{ similarity }}%</div>
+        </div>
+
+        <div class="mini-stat">
+            <div class="mini-stat-label">SNP мутацій</div>
+            <div class="mini-stat-value red">{{ num_snps }}</div>
+        </div>
+    </section>
+
+    <section class="viewer-controls">
+
+        <div class="control-group">
+            <label for="line-len">Нуклеотидів у рядку</label>
+            <select id="line-len" class="control-input" onchange="onSettingsChange()">
+                <option value="40">40</option>
+                <option value="60" selected>60</option>
+                <option value="80">80</option>
+                <option value="100">100</option>
+                <option value="120">120</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label for="blocks-per-page">Блоків на сторінці</label>
+            <select id="blocks-per-page" class="control-input" onchange="onSettingsChange()">
+                <option value="20">20</option>
+                <option value="50" selected>50</option>
+                <option value="100">100</option>
+            </select>
+        </div>
+
+        <div class="control-group control-wide">
+            <label for="jump-pos">Перейти до позиції</label>
+            <div class="jump-form">
+                <input type="number"
+                       id="jump-pos"
+                       class="control-input"
+                       placeholder="напр. 15000"
+                       min="1"
+                       max="{{ reference_length }}">
+
+                <button type="button" class="card-button" onclick="jumpToPosition()">
+                    Перейти
+                </button>
+            </div>
+        </div>
+
+        <div class="control-group filter-group">
+            <label>Фільтр</label>
+
+            <label class="filter-toggle">
+                <input type="checkbox" id="only-diffs" onchange="onDiffsToggle()">
+                <span class="filter-check"></span>
+                <span>
+                    <strong>Тільки мутації</strong>
+                    <small>Показати всі мутації по всьому вирівнюванню</small>
+                </span>
+            </label>
+        </div>
+
+    </section>
+
+    <div class="diff-mode-banner" id="diff-banner"></div>
+
+    <section class="legend">
+        <span>
+            <span class="legend-symbol nt-match">A</span>
+            Збіг
+        </span>
+
+        <span>
+            <span class="legend-symbol nt-snp">A</span>
+            SNP мутація
+        </span>
+
+        <span>
+            <span class="legend-symbol nt-gap">-</span>
+            Gap (інсерція/делеція)
+        </span>
+
+        <span>
+            <span class="legend-symbol nt-n">N</span>
+            Невизначений нуклеотид
+        </span>
+    </section>
+
+    <section class="alignment-box" id="alignment-box">
+        <div class="loading-indicator">
+            <span class="spinner-large"></span>
+            Завантажуємо вирівнювання...
+        </div>
+    </section>
+
+    <div class="pagination" id="pagination"></div>
+
+    {% endif %}
+</div>
+
+<script>
+window.ALIGNMENT_CONFIG = {
+    taskId: "{{ task_id }}",
+    referenceLength: {{ reference_length }}
+};
+</script>
+
+<script src="{% static 'js/alignment_viewer.js' %}"></script>
+</body>
+</html>

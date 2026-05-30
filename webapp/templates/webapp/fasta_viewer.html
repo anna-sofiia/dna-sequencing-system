@@ -1,0 +1,290 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>FASTA Viewer</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link rel="stylesheet" href="{% static 'css/pages/fasta_viewer.css' %}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+<div class="app-shell">
+
+    <nav class="top-nav">
+        <div class="brand">DNA Sequencing Support System</div>
+        <a href="{% url 'home' %}" class="nav-link">← На головну</a>
+    </nav>
+
+    <header class="hero">
+        <div class="hero-badge">FASTA Analysis Module</div>
+        <h1>FASTA Viewer</h1>
+        <p>
+            Перегляд FASTA-послідовності, базова статистика, аналіз складу нуклеотидів,
+            використання кодонів та пошук фрагментів ДНК.
+        </p>
+    </header>
+
+    {% if not sequence_loaded %}
+    <section class="fasta-upload-card">
+        <form method="post" enctype="multipart/form-data" novalidate>
+            {% csrf_token %}
+
+            <div class="source-switch">
+                <label>
+                    <input type="radio" name="source_type" value="file" checked>
+                    Завантажити FASTA-файл
+                </label>
+
+                <label>
+                    <input type="radio" name="source_type" value="ncbi">
+                    Отримати з NCBI
+                </label>
+            </div>
+
+            <div id="fileSourceBlock" class="fasta-form-grid">
+                <label class="upload-zone">
+                    <span class="upload-icon">📄</span>
+                    <span class="upload-title">Оберіть FASTA-файл</span>
+                    <span class="upload-hint">.fasta · .fa · .fna</span>
+                    <span class="file-name" id="selectedFileName">Файл ще не вибрано</span>
+                    {{ form.fasta_file }}
+                </label>
+
+                <div class="settings-zone">
+                    <label for="block_size">Нуклеотидів у рядку</label>
+                    <input type="number"
+                           name="block_size"
+                           id="block_size"
+                           min="10"
+                           max="1000"
+                           value="80"
+                           placeholder="80">
+                    <p>Це налаштування змінює тільки відображення послідовності.</p>
+                </div>
+            </div>
+
+            <div id="ncbiSourceBlock" class="ncbi-source-block" style="display:none;">
+                <div class="settings-zone">
+                    <label for="ncbi_accession">NCBI Accession number</label>
+                    <input type="text"
+                           name="ncbi_accession"
+                           id="ncbi_accession"
+                           placeholder="Наприклад: NC_000908.2">
+
+                    <label for="ncbi_email" style="margin-top:16px;">Email для NCBI</label>
+                    <input type="email"
+                           name="ncbi_email"
+                           id="ncbi_email"
+                           placeholder="your@email.com">
+
+                    <p>
+                        Система завантажить FASTA-послідовність напряму з NCBI за accession number.
+                    </p>
+                </div>
+            </div>
+
+            <div class="fasta-actions">
+                <button type="submit" class="card-button" id="submitSequenceBtn">
+                    Завантажити послідовність
+                </button>
+                <a href="{% url 'home' %}" class="card-button secondary-button">Назад</a>
+            </div>
+        </form>
+    </section>
+    {% endif %}
+
+    {% if error_message %}
+    <div class="error-box">
+        {{ error_message }}
+    </div>
+    {% endif %}
+
+    {% if sequence_loaded %}
+
+    <div class="result-actions">
+        <a href="{% url 'fasta_viewer' %}" class="card-button secondary-button">
+            Завантажити іншу послідовність
+        </a>
+    </div>
+
+    <section class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-label">Довжина</div>
+            <div class="stat-value">{{ sequence_length }} bp</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-label">A</div>
+            <div class="stat-value">{{ nucleotide_counts.A }}</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-label">T</div>
+            <div class="stat-value">{{ nucleotide_counts.T }}</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-label">G</div>
+            <div class="stat-value">{{ nucleotide_counts.G }}</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-label">C</div>
+            <div class="stat-value">{{ nucleotide_counts.C }}</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-label">N</div>
+            <div class="stat-value">{{ nucleotide_counts.N }}</div>
+        </div>
+    </section>
+
+    {% if dashboard_json %}
+    <section class="sequence-panel dashboard-panel">
+        <div class="section-title-row">
+            <div>
+                <h2>Sequence Analysis Dashboard</h2>
+                <p class="hint">
+                    Короткий аналіз FASTA-послідовності: склад нуклеотидів, використання кодонів
+                    та зміна GC/AT-вмісту вздовж послідовності.
+                </p>
+            </div>
+        </div>
+
+        <div class="dashboard-layout">
+            <div class="chart-card">
+                <div class="chart-card-header">
+                    <div>
+                        <div class="chart-title">Nucleotide composition</div>
+                        <p class="chart-description">
+                            Відсотковий склад A, T, G, C та N у завантаженій послідовності.
+                        </p>
+                    </div>
+                    <button type="button" class="expand-chart-btn" onclick="openChartModal('composition')">↗</button>
+                </div>
+
+                <div class="donut-wrapper">
+                    <canvas id="compositionChart"></canvas>
+                </div>
+            </div>
+
+            <div class="chart-card">
+                <div class="chart-card-header">
+                    <div>
+                        <div class="chart-title">Codon usage heatmap</div>
+                        <p class="chart-description">
+                            Частота використання 64 триплетів. Темніші клітинки означають частіші кодони.
+                        </p>
+                    </div>
+                    <button type="button" class="expand-chart-btn" onclick="openChartModal('codon')">↗</button>
+                </div>
+
+                <div id="codonHeatmap" class="codon-heatmap"></div>
+            </div>
+
+            <div class="chart-card chart-card-wide">
+                <div class="chart-card-header">
+                    <div>
+                        <div class="chart-title">GC / AT content by windows</div>
+                        <p class="chart-description">
+                            Зміна GC- та AT-вмісту вздовж послідовності у ковзних вікнах.
+                        </p>
+                    </div>
+                    <button type="button" class="expand-chart-btn" onclick="openChartModal('gcAt')">↗</button>
+                </div>
+
+                <div class="line-chart-wrapper">
+                    <canvas id="gcAtContentChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="chart-modal" id="chartModal">
+        <div class="chart-modal-content">
+            <button type="button" class="chart-modal-close" onclick="closeChartModal()">×</button>
+
+            <h2 id="modalChartTitle"></h2>
+            <p id="modalChartDescription"></p>
+
+            <div class="modal-chart-area" id="modalChartArea"></div>
+        </div>
+    </div>
+    {% endif %}
+
+    <section class="sequence-panel">
+        <div class="section-title-row">
+            <div>
+                <h2>Опис послідовності</h2>
+                <p class="hint">FASTA-заголовок та основна інформація про завантажений запис.</p>
+            </div>
+        </div>
+
+        <p class="fasta-header">{{ header }}</p>
+
+        <div class="search-panel">
+            <div class="search-title">Пошук фрагмента</div>
+            <div class="search-description">
+                Введіть коротку підпослідовність, наприклад <b>ATG</b>, <b>GCTA</b>
+                або інший мотив. Знайдені збіги будуть підсвічені.
+            </div>
+
+            <div class="search-row">
+                <input type="text"
+                       id="sequenceSearch"
+                       class="search-input"
+                       placeholder="Введіть фрагмент ДНК">
+
+                <button type="button" id="searchButton" class="card-button">Знайти</button>
+                <button type="button" id="resetButton" class="card-button secondary-button">Скинути</button>
+            </div>
+
+            <div id="searchResult" class="search-result"></div>
+        </div>
+
+        <div class="section-title-row">
+            <div>
+                <h2>Послідовність</h2>
+                <p class="hint">
+                    Рядки поділені по {{ block_size }} нуклеотидів для зручності читання.
+                    Наведіть курсор на нуклеотид, щоб побачити його точну позицію.
+                </p>
+            </div>
+        </div>
+
+        <div class="sequence-toolbar">
+            <span>Інтерактивний перегляд нуклеотидів</span>
+
+            <div class="sequence-tools">
+                <label class="color-toggle">
+                    <input type="checkbox" id="colorToggle">
+                    Кольорові нуклеотиди
+                </label>
+                <span class="nt-info" id="ntInfo">Наведіть на A/T/G/C</span>
+            </div>
+        </div>
+
+        <div class="sequence-box" id="sequenceBox">
+            {% for block in blocks %}
+            <div class="sequence-row">
+                <span class="position">{{ block.start }} - {{ block.end }}</span>
+                <span class="dna-sequence">{{ block.sequence }}</span>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    {% endif %}
+</div>
+
+{% if dashboard_json %}
+{{ dashboard_json|json_script:"dashboard-data" }}
+{% endif %}
+
+<script src="{% static 'js/fasta_viewer.js' %}"></script>
+
+</body>
+</html>

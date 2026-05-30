@@ -1,0 +1,297 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>Порівняння послідовностей</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link rel="stylesheet" href="{% static 'css/pages/compare.css' %}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+<div class="page-shell">
+
+    <div class="topbar">
+        <div class="brand">DNA Sequencing Support System</div>
+        <a href="{% url 'home' %}" class="home-link">← На головну</a>
+    </div>
+
+    <section class="hero">
+        <div class="module-badge">Sequence Comparison Module</div>
+        <h1 class="title">Sequence Compare</h1>
+        <p class="subtitle">
+            Завантажте референсну FASTA-послідовність і файл зразка. Система автоматично визначить режим
+            порівняння, оцінить схожість, покриття та знайде мутації.
+        </p>
+    </section>
+
+    <div class="card upload-card" id="form-section">
+        <form id="compare-form" enctype="multipart/form-data">
+            {% csrf_token %}
+
+            <div class="section-label">Референсна послідовність</div>
+
+            <div class="source-tabs">
+                <button type="button" class="tab-btn" id="btn-src-file" onclick="setRefSource('file')">
+                    Завантажити FASTA
+                </button>
+                <button type="button" class="tab-btn secondary-button" id="btn-src-ncbi" onclick="setRefSource('ncbi')">
+                    NCBI Accession
+                </button>
+            </div>
+
+            <input type="hidden" name="reference_source" id="reference_source" value="file">
+
+            <div id="ref-file-block">
+                <label class="upload-drop" for="file1">
+                    <input type="file" name="reference_file" accept=".fasta,.fa,.fna" id="file1">
+                    <div class="upload-drop-icon">🧬</div>
+                    <div class="upload-drop-title">Оберіть FASTA-файл референсу</div>
+                    <div class="upload-drop-label">.fasta · .fa · .fna</div>
+                    <div class="upload-drop-filename" id="fname1"></div>
+                    <span class="upload-drop-tag">REFERENCE</span>
+                </label>
+            </div>
+
+            <div id="ref-ncbi-block" style="display:none;">
+                <div class="field-grid">
+                    <div class="form-field">
+                        <label>Accession номер</label>
+                        <input type="text" name="ncbi_accession" id="ncbi_accession"
+                               placeholder="Наприклад: NC_000913.3">
+                        <div class="field-hint">Не використовуйте SRR/SRX — це ідентифікатори рідів, а не FASTA.</div>
+                    </div>
+
+                    <div class="form-field">
+                        <label>Ваш email для NCBI</label>
+                        <input type="email" name="ncbi_email" id="ncbi_email" placeholder="your@email.com">
+                        <div class="field-hint">NCBI вимагає email для запитів через API.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div style="height:24px;"></div>
+
+            <div class="section-label">Зразок для порівняння</div>
+
+            <label class="upload-drop" for="file2">
+                <input type="file" name="query_file" accept=".fasta,.fa,.fna" required id="file2">
+                <div class="upload-drop-icon">🔬</div>
+                <div class="upload-drop-title">Оберіть файл зразка або contigs.fasta</div>
+                <div class="upload-drop-label">.fasta · .fa · .fna</div>
+                <div class="upload-drop-filename" id="fname2"></div>
+                <span class="upload-drop-tag">QUERY / CONTIGS</span>
+            </label>
+
+            <div class="actions">
+                <button type="submit" class="card-button">Запустити порівняння</button>
+                <a href="{% url 'compare' %}" class="card-button danger-button">Очистити</a>
+                <a href="{% url 'home' %}" class="card-button secondary-button">Назад</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="progress-section" id="progress-section">
+        <div class="card upload-card">
+            <h2 class="progress-title">Аналіз даних</h2>
+            <p class="progress-description">
+                Система читає FASTA-файли, виконує вирівнювання, розраховує покриття,
+                схожість і формує список мутацій.
+            </p>
+
+            <div class="progress-bar-wrap">
+                <div class="progress-bar-fill" id="progress-bar"></div>
+            </div>
+
+            <div class="progress-percent"><span id="progress-pct">0%</span></div>
+
+            <div class="progress-steps">
+                <div class="progress-step" id="step-parsing">
+                    <div class="step-icon">1</div>
+                    <span>Читання FASTA</span>
+                </div>
+                <div class="progress-step" id="step-coverage">
+                    <div class="step-icon">2</div>
+                    <span>Порівняння</span>
+                </div>
+                <div class="progress-step" id="step-consensus">
+                    <div class="step-icon">3</div>
+                    <span>Покриття</span>
+                </div>
+                <div class="progress-step" id="step-snp">
+                    <div class="step-icon">4</div>
+                    <span>Мутації</span>
+                </div>
+                <div class="progress-step" id="step-plots">
+                    <div class="step-icon">5</div>
+                    <span>Графіки</span>
+                </div>
+            </div>
+
+            <div id="current-message" class="current-message"></div>
+        </div>
+    </div>
+
+    <div class="error-box" id="error-section"></div>
+
+    <div id="results-section" style="display:none;">
+
+        <div class="mode-wrap">
+            <span id="mode-badge" class="mode-badge"></span>
+        </div>
+
+        <div class="sim-meter">
+            <div class="sim-number" id="sim-val">—</div>
+            <div>
+                <div class="sim-bar-bg">
+                    <div class="sim-bar-fill" id="sim-bar"></div>
+                </div>
+                <div class="sim-note" id="sim-note"></div>
+            </div>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label">Довжина референсу</div>
+                <div class="stat-value blue" id="r-ref-length">—</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-label" id="label-contigs">Послідовностей</div>
+                <div class="stat-value" id="r-num-contigs">—</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-label" id="label-mapped">Зіставлено</div>
+                <div class="stat-value green" id="r-mapped">—</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-label">Покриття</div>
+                <div class="stat-value teal" id="r-coverage">—</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-label">SNP мутацій</div>
+                <div class="stat-value red" id="r-snps">—</div>
+            </div>
+        </div>
+
+        <div class="sequence-panel">
+            <h2>Аналітика порівняння</h2>
+            <p class="hint">
+                Інтерактивні графіки — можна масштабувати, наводити для значень,
+                відкривати у повноекранному режимі.
+            </p>
+
+            <div class="dashboard-layout">
+
+                <div class="chart-card">
+                    <div class="chart-card-header">
+                        <div>
+                            <div class="chart-title">Типи мутацій</div>
+                            <p class="chart-description">
+                                Співвідношення різних типів SNP-відмінностей між послідовностями.
+                            </p>
+                        </div>
+                        <button class="expand-chart-btn" onclick="openModal('snpBreakdown')">↗</button>
+                    </div>
+
+                    <div class="doughnut-chart-wrap">
+                        <canvas id="snpBreakdownChart" role="img"
+                                aria-label="Кругова діаграма типів SNP мутацій"></canvas>
+                    </div>
+                </div>
+
+                <div class="chart-card">
+                    <div class="chart-card-header">
+                        <div>
+                            <div class="chart-title">Щільність мутацій по геному</div>
+                            <p class="chart-description">
+                                Висота лоліплоту = кількість SNP у вікні. Показує, де мутації кластеризуються.
+                            </p>
+                        </div>
+                        <button class="expand-chart-btn" onclick="openModal('lollipopDensity')">↗</button>
+                    </div>
+
+                    <div class="chart-canvas-wrap">
+                        <canvas id="lollipopDensityChart" role="img"
+                                aria-label="Лоліплот щільності SNP мутацій по геному"></canvas>
+                    </div>
+                </div>
+
+                <div class="chart-card chart-card-wide">
+                    <div class="chart-card-header">
+                        <div>
+                            <div class="chart-title">Позиції мутацій на геномі</div>
+                            <p class="chart-description" id="bubble-hint">
+                                Кожна бульбашка = SNP. Більша бульбашка = більше мутацій поруч.
+                                Детальний перегляд доступний у повноекранному режимі.
+                            </p>
+                        </div>
+                        <button class="expand-chart-btn" onclick="openModal('bubblePositions')">↗</button>
+                    </div>
+
+                    <div class="bubble-preview-wrap">
+                        <canvas id="bubbleChart" role="img"
+                                aria-label="Bubble chart позицій SNP мутацій"></canvas>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <div class="sequence-panel">
+            <h2>Файли результатів</h2>
+            <p class="hint">Таблиця мутацій або посимвольний перегляд вирівнювання.</p>
+
+            <div class="result-files-grid">
+                <div class="result-file-card">
+                    <h3>snps.csv</h3>
+                    <p>
+                        Таблиця знайдених мутацій: позиція, нуклеотид у референсі,
+                        нуклеотид у зразку та тип відмінності.
+                    </p>
+                    <a id="r-snps-url" href="#" class="card-button" download>Завантажити snps.csv</a>
+                </div>
+
+                <div class="result-file-card" id="consensus-card" style="display:none;">
+                    <h3>assembled_consensus.fasta</h3>
+                    <p>Consensus-послідовність, побудована після зіставлення контигів із референсом.</p>
+                    <a id="r-consensus-url" href="#" class="card-button" download>Завантажити consensus.fasta</a>
+                </div>
+            </div>
+
+            <div class="viewer-btn-wrap">
+                <a id="btn-alignment-viewer" href="#" class="card-button" style="display:none;">
+                    Переглянути вирівнювання
+                </a>
+                <a href="{% url 'compare' %}" class="card-button secondary-button">Нове порівняння</a>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<div class="chart-modal" id="chartModal">
+    <div class="chart-modal-content">
+        <button class="chart-modal-close" onclick="closeModal()">×</button>
+        <h2 id="modalChartTitle"></h2>
+        <p id="modalChartDescription"></p>
+        <div class="modal-chart-area" id="modalChartArea"></div>
+    </div>
+</div>
+
+<script>
+window.COMPARE_CONFIG = {
+    compareStartUrl: "{% url 'compare_start' %}",
+    comparePageUrl: "{% url 'compare' %}",
+    homePageUrl: "{% url 'home' %}"
+};
+</script>
+
+<script src="{% static 'js/compare.js' %}"></script>
+
+</body>
+</html>

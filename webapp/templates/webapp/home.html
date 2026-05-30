@@ -1,0 +1,70 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>DNA Sequencing Support System</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+
+<body class="home-page">
+
+<div class="app-shell">
+
+    <header class="hero">
+        <div class="hero-badge">Bioinformatics Web Tool</div>
+
+        <h1>DNA Sequencing Support System</h1>
+
+        <p>
+            Інформаційна система для аналізу FASTQ/FASTA-файлів,
+            збірки ДНК-послідовностей, порівняння геномів
+            та візуалізації результатів.
+        </p>
+    </header>
+
+    <main class="module-grid">
+
+        <a href="{% url 'assemble' %}" class="module-card">
+            <div class="module-icon">🧬</div>
+            <div>
+                <h2>Збірка послідовності</h2>
+                <p>
+                    FASTQ-ріди, контроль якості, граф де Брюйна
+                    та формування контигів.
+                </p>
+            </div>
+            <span class="module-action">Почати аналіз →</span>
+        </a>
+
+        <a href="{% url 'compare' %}" class="module-card">
+            <div class="module-icon">🔬</div>
+            <div>
+                <h2>Порівняння послідовностей</h2>
+                <p>
+                    Аналіз схожості, покриття, SNP та відмінностей
+                    між ДНК-послідовностями.
+                </p>
+            </div>
+            <span class="module-action">Відкрити comparison →</span>
+        </a>
+
+        <a href="{% url 'fasta_viewer' %}" class="module-card">
+            <div class="module-icon">📊</div>
+            <div>
+                <h2>FASTA Viewer</h2>
+                <p>
+                    Перегляд послідовності, статистика нуклеотидів,
+                    пошук мотивів та аналіз структури ДНК.
+                </p>
+            </div>
+            <span class="module-action">Відкрити viewer →</span>
+        </a>
+
+    </main>
+
+</div>
+
+</body>
+</html>

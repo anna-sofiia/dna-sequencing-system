@@ -1,0 +1,343 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>Збірка ДНК-послідовності</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link rel="stylesheet" href="{% static 'css/pages/assemble.css' %}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+<div class="page-shell">
+
+    <div class="topbar">
+        <div class="brand">DNA Sequencing Support System</div>
+        <a href="{% url 'home' %}" class="home-link">← На головну</a>
+    </div>
+
+    <section class="hero">
+        <div class="module-badge">Genome Assembly Module</div>
+        <h1 class="title">Genome Assembly</h1>
+        <p class="subtitle">Завантажте FASTQ-файл, задайте параметри фільтрації та побудуйте контиги за допомогою графу
+            де Брюйна.</p>
+    </section>
+
+    <div class="card upload-card" id="form-section">
+        <form id="assembly-form" enctype="multipart/form-data">
+            {% csrf_token %}
+            <div class="assembly-layout">
+                <label class="file-zone" for="fastq-file-input">
+                    <div class="file-icon">🧬</div>
+                    <div class="file-title">Оберіть FASTQ-файл</div>
+                    <div class="file-hint">.fastq або .fq</div>
+                    <div class="file-name" id="fastq-file-name">Файл ще не вибрано</div>
+                    <input id="fastq-file-input" type="file" name="fastq_file" accept=".fastq,.fq" required>
+                </label>
+                <div class="settings-card">
+                    <h2 class="settings-title">Параметри збірки</h2>
+                    <div class="form-block">
+                        <label>Мінімальна якість рідів (Q)</label>
+                        <input type="number" name="min_quality" value="20" min="0" max="40">
+                    </div>
+                    <div class="form-block">
+                        <label>Параметр k для графу де Брюйна</label>
+                        <input type="number" name="k_value" value="31" min="3" max="99">
+                    </div>
+                    <div class="form-block">
+                        <label>Мінімальна довжина контигу (bp)</label>
+                        <input type="number" name="min_contig_length" value="200" min="50" max="10000">
+                    </div>
+                </div>
+            </div>
+            <div class="actions">
+                <button type="submit" class="card-button">Запустити збірку</button>
+                <a href="{% url 'assemble' %}" class="card-button danger-button">Очистити</a>
+                <a href="{% url 'home' %}" class="card-button secondary-button">Назад</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="progress-section" id="progress-section">
+        <div class="card upload-card">
+            <h2 class="progress-card-title">Обробка даних</h2>
+            <p class="hint">Система читає файл, фільтрує ріди, будує граф та формує контиги.</p>
+            <div class="progress-bar-wrap">
+                <div class="progress-bar-fill" id="progress-bar"></div>
+            </div>
+            <div style="text-align:right;color:#64748b;font-size:13px;font-weight:800;">
+                <span id="progress-pct">0%</span>
+            </div>
+            <div class="progress-steps">
+                <div class="progress-step" id="step-parsing">
+                    <div class="step-icon">1</div>
+                    <span>Читання FASTQ</span></div>
+                <div class="progress-step" id="step-filtering">
+                    <div class="step-icon">2</div>
+                    <span>Фільтрація рідів</span></div>
+                <div class="progress-step" id="step-graph">
+                    <div class="step-icon">3</div>
+                    <span>Граф де Брюйна</span></div>
+                <div class="progress-step" id="step-contigs">
+                    <div class="step-icon">4</div>
+                    <span>Збірка контигів</span></div>
+            </div>
+            <div id="current-message"
+                 style="margin-top:20px;color:#64748b;font-size:14px;min-height:20px;font-weight:750;"></div>
+        </div>
+    </div>
+
+    <div class="error-box" id="error-section" style="display:none;"></div>
+
+    <div id="results-section" style="display:none;">
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label">Всього рідів</div>
+                <div class="stat-value" id="r-total-reads">—</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Пройшли фільтр</div>
+                <div class="stat-value" id="r-passed-reads">—</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Відсіяно</div>
+                <div class="stat-value" id="r-removed-reads">—</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Пройшли %</div>
+                <div class="stat-value" id="r-passed-pct">—</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Контигів</div>
+                <div class="stat-value" id="r-num-contigs">—</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">N50</div>
+                <div class="stat-value" id="r-n50">—</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Найдовший контиг</div>
+                <div class="stat-value" id="r-max-contig">—</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Загальна довжина</div>
+                <div class="stat-value" id="r-total-length">—</div>
+            </div>
+        </div>
+
+        <div class="sequence-panel">
+            <h2>Аналіз фільтрації рідів</h2>
+            <p class="hint">Інтерактивні графіки якості та розподілу рідів до і після фільтрації.</p>
+            <div class="dashboard-layout">
+                <div class="chart-card">
+                    <div class="chart-card-header">
+                        <div>
+                            <div class="chart-title">Розподіл рідів після фільтрації</div>
+                            <p class="chart-description">Скільки рідів пройшло і з яких причин відсіяно.</p>
+                        </div>
+                        <button class="expand-chart-btn" onclick="openChartModal('filterPie')">↗</button>
+                    </div>
+                    <canvas id="filterPieChart"></canvas>
+                </div>
+                <div class="chart-card">
+                    <div class="chart-card-header">
+                        <div>
+                            <div class="chart-title">Розподіл якості рідів (Phred)</div>
+                            <p class="chart-description">Порівняння Q-score до і після фільтрації.</p>
+                        </div>
+                        <button class="expand-chart-btn" onclick="openChartModal('filterQual')">↗</button>
+                    </div>
+                    <canvas id="filterQualChart"></canvas>
+                </div>
+                <div class="chart-card chart-card-wide">
+                    <div class="chart-card-header">
+                        <div>
+                            <div class="chart-title">Розподіл довжин рідів</div>
+                            <p class="chart-description">До і після фільтрації. Відфільтровані короткі ріди видно як
+                                різницю між кривими.</p>
+                        </div>
+                        <button class="expand-chart-btn" onclick="openChartModal('filterLen')">↗</button>
+                    </div>
+                    <canvas id="filterLenChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="sequence-panel">
+            <h2>Інтерактивна аналітика збірки</h2>
+            <p class="hint">Графіки будуються в браузері — можна масштабувати, наводити для значень та відкривати у
+                повноекранному режимі.</p>
+
+            <div class="assembly-summary-grid">
+                <div class="summary-mini-card">
+                    <div class="summary-mini-label">Вузлів у графі</div>
+                    <div class="summary-mini-value" id="s-graph-nodes">—</div>
+                </div>
+                <div class="summary-mini-card">
+                    <div class="summary-mini-label">Ребер у графі</div>
+                    <div class="summary-mini-value" id="s-graph-edges">—</div>
+                </div>
+                <div class="summary-mini-card">
+                    <div class="summary-mini-label">Розгалужень</div>
+                    <div class="summary-mini-value" id="s-branches">—</div>
+                </div>
+            </div>
+
+            <div class="dashboard-layout">
+
+                <div class="chart-card chart-card-wide">
+                    <div class="chart-card-header">
+                        <div>
+                            <div class="chart-title">Фрагмент графу де Брюйна</div>
+                            <p class="chart-description">Компактний зв'язний фрагмент для пояснення структури графу.</p>
+                        </div>
+                        <button class="expand-chart-btn" onclick="openChartModal('graphPreview')">↗</button>
+                    </div>
+                    <div class="graph-preview-wrap" id="graphPreview"></div>
+                    <div class="graph-legend">
+                        <span><i class="legend-dot" style="background:#14b8a6"></i>лінійний</span>
+                        <span><i class="legend-dot" style="background:#8b5cf6"></i>розгалуження</span>
+                        <span><i class="legend-dot" style="background:#f97316"></i>повтор</span>
+                        <span><i class="legend-dot" style="background:#94a3b8"></i>тупик</span>
+                    </div>
+                </div>
+
+                <div class="chart-card">
+                    <div class="chart-card-header">
+                        <div>
+                            <div class="chart-title">Кумулятивна довжина збірки та N-статистики</div>
+                            <p class="chart-description">Показує, скільки контигів потрібно, щоб покрити частину всієї
+                                збірки.</p>
+                        </div>
+                        <button class="expand-chart-btn" onclick="openChartModal('cumulative')">↗</button>
+                    </div>
+                    <canvas id="cumulativeChart"></canvas>
+                </div>
+
+                <div class="chart-card">
+                    <div class="chart-card-header">
+                        <div>
+                            <div class="chart-title">TOP-500 контигів</div>
+                            <p class="chart-description">Найдовші контиги за спаданням довжини.</p>
+                        </div>
+                        <button class="expand-chart-btn" onclick="openChartModal('topContigs')">↗</button>
+                    </div>
+                    <canvas id="topContigsChart"></canvas>
+                </div>
+
+                <div class="chart-card">
+                    <div class="chart-card-header">
+                        <div>
+                            <div class="chart-title">Розподіл довжин контигів</div>
+                            <p class="chart-description">Яких контигів найбільше: коротких, середніх чи довгих.</p>
+                        </div>
+                        <button class="expand-chart-btn" onclick="openChartModal('contigDist')">↗</button>
+                    </div>
+                    <canvas id="contigDistChart"></canvas>
+                </div>
+
+                <div class="chart-card">
+                    <div class="chart-card-header">
+                        <div>
+                            <div class="chart-title">Покриття ребер графу</div>
+                            <p class="chart-description">Скільки разів ребра підтримуються рідами.</p>
+                        </div>
+                        <button class="expand-chart-btn" onclick="openChartModal('edgeCov')">↗</button>
+                    </div>
+                    <canvas id="edgeCovChart"></canvas>
+                </div>
+
+            </div>
+        </div>
+
+        <div class="sequence-panel files-section">
+            <h2>Файли результатів</h2>
+
+            <div class="result-files-grid result-files-grid-clean">
+                <div class="result-file-card result-file-card-clean">
+                    <div>
+                        <h3>contigs.fasta</h3>
+                        <p>Зібрані контиги — фрагменти геному, отримані через граф де Брюйна.</p>
+                    </div>
+                    <a id="r-contigs-url" href="#" class="card-button" download>Завантажити contigs.fasta</a>
+                </div>
+
+                <div class="result-file-card result-file-card-clean" id="consensus-card" style="display:none;">
+                    <div>
+                        <h3>consensus.fasta <span class="success-badge">reference-guided</span></h3>
+                        <p>Повна послідовність зібрана за референсним геномом.</p>
+                    </div>
+                    <a id="r-consensus-url" href="#" class="card-button" download>Завантажити consensus.fasta</a>
+                </div>
+            </div>
+
+            <div class="reference-block reference-block-clean" id="reference-block">
+                <h3>Зібрати контиги у повну послідовність</h3>
+                <p>Опційно: вирівняти контиги до референсного геному і побудувати consensus-послідовність.</p>
+
+                <div class="source-tabs">
+                    <button type="button" class="tab-btn active" onclick="switchRefTab('file')">Завантажити FASTA
+                    </button>
+                    <button type="button" class="tab-btn" onclick="switchRefTab('ncbi')">NCBI Accession</button>
+                </div>
+
+                <input type="hidden" id="ref-source" value="file">
+
+                <div class="tab-panel active" id="ref-tab-file">
+                    <div class="custom-file-upload">
+                        <input type="file" id="ref-file-input" accept=".fasta,.fa,.fna">
+                        <label for="ref-file-input" class="file-upload-btn">
+                            Обрати FASTA файл
+                        </label>
+                        <span id="ref-file-name">Файл не вибрано</span>
+                    </div>
+                </div>
+
+                <div class="tab-panel" id="ref-tab-ncbi">
+                    <label class="ref-label">Accession номер</label>
+                    <input type="text" id="ref-accession" placeholder="Наприклад: NC_000908.2" class="ref-input">
+
+                    <label class="ref-label" style="margin-top:12px;">Ваш email (обов'язково для NCBI)</label>
+                    <input type="email" id="ref-email" placeholder="your@email.com" class="ref-input">
+                </div>
+
+                <div class="reference-action">
+                    <button type="button" class="card-button" id="ref-submit-btn" onclick="startReferenceAssembly()">
+                        Зібрати за референсом
+                    </button>
+                </div>
+
+                <div class="ref-progress-section" id="ref-progress-section">
+                    <div class="ref-progress-bar-wrap">
+                        <div class="ref-progress-bar-fill" id="ref-progress-bar"></div>
+                    </div>
+                    <div class="ref-message" id="ref-message"></div>
+                </div>
+            </div>
+
+            <div class="next-actions next-actions-clean">
+                <a href="{% url 'compare' %}" class="card-button">Перейти до порівняння</a>
+                <a href="{% url 'fasta_viewer' %}" class="card-button secondary-button">Відкрити у FASTA Viewer</a>
+            </div>
+        </div>
+
+        <div class="chart-modal" id="chartModal">
+            <div class="chart-modal-content">
+                <button class="chart-modal-close" onclick="closeChartModal()">×</button>
+                <h2 id="modalChartTitle"></h2>
+                <p id="modalChartDescription"></p>
+                <div class="modal-chart-area" id="modalChartArea"></div>
+            </div>
+        </div>
+
+        <script>
+            window.DNA_CONFIG = {
+                assembleStartUrl: "{% url 'assemble_start' %}",
+                referenceAssemblyStartUrl: "{% url 'reference_assembly_start' %}"
+            };
+        </script>
+
+        <script src="{% static 'js/assemble.js' %}"></script>
+</body>
+</html>
